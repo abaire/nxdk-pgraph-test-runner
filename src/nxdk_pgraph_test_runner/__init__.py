@@ -19,8 +19,7 @@ from nxdk_pgraph_test_runner.runner import entrypoint
 logger = logging.getLogger(__name__)
 
 
-def run():
-    """Parses program arguments and executes the runner."""
+def _build_arg_parser() -> argparse.ArgumentParser:
     default_config_path = os.path.join(user_config_dir("nxdk-pgraph-test-runner"), "config.toml")
 
     parser = argparse.ArgumentParser()
@@ -110,17 +109,16 @@ def run():
         help="Override nxdk_pgraph_tests network config setting to use the given IPv4 gateway.",
     )
     parser.add_argument("--just-suites", nargs="+", help="Just run the given suites rather than the full test set.")
+    return parser
 
-    args = parser.parse_args()
 
-    log_level = logging.DEBUG if args.verbose else logging.INFO
-    logging.basicConfig(level=log_level)
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    """Parses program arguments. Uses sys.argv if `argv` is None."""
+    return _build_arg_parser().parse_args(argv)
 
-    config = Config.load(args.config)
-    if not config:
-        print("Using default config")
-        config = Config()
 
+def apply_args_to_config(args: argparse.Namespace, config: Config) -> None:
+    """Overrides values in `config` with any that were set via commandline arguments."""
     if args.emulator_commandline:
         config.set_emulator_command(args.emulator_commandline)
     if args.iso_path:
@@ -134,9 +132,9 @@ def run():
     if args.timeout_seconds:
         config.timeout_seconds = args.timeout_seconds
     if args.work_dir:
-        config.set_work_dir = args.work_dir
+        config.set_work_dir(args.work_dir)
     if args.output_dir:
-        config.set_output_dir = args.output_dir
+        config.set_output_dir(args.output_dir)
     if args.just_suites:
         config.suite_allowlist = args.just_suites
     config.test_failure_retries = args.test_failure_retries
@@ -155,6 +153,21 @@ def run():
             "static_netmask": args.network_config_netmask or "",
             "static_gateway": args.network_config_gateway or "",
         }
+
+
+def run():
+    """Parses program arguments and executes the runner."""
+    args = parse_args()
+
+    log_level = logging.DEBUG if args.verbose else logging.INFO
+    logging.basicConfig(level=log_level)
+
+    config = Config.load(args.config)
+    if not config:
+        print("Using default config")
+        config = Config()
+
+    apply_args_to_config(args, config)
 
     if not args.no_save_config:
         logger.debug("Updating config file at %s", args.config)
